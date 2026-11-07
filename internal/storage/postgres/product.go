@@ -1,9 +1,11 @@
+// Package postgres
 package postgres
 
 import (
 	"context"
 	"errors"
 	"fmt"
+
 	"go-pet-shop/internal/models"
 )
 
@@ -16,6 +18,7 @@ var (
 // Нужно пробросить ctx из main.go (или из вызывающего слоя) до уровня storage.
 // Иначе тайм-ауты и отмены не будут работать — все запросы всегда будут выполняться
 // с “вечным” background-контекстом.
+
 // GetAllProducts - получает все продукты
 func (s *Storage) GetAllProducts(ctx context.Context) ([]models.Product, error) {
 	const fn = "storage.postgres.product.GetAllProducts"
@@ -51,7 +54,6 @@ func (s *Storage) CreateProduct(ctx context.Context, p models.Product) (int, err
 	err := s.db.QueryRow(ctx,
 		`INSERT INTO products (name, price, stock) VALUES ($1, $2, $3) RETURNING id`,
 		p.Name, p.Price, p.Stock).Scan(&id)
-
 	if err != nil {
 		return 0, fmt.Errorf("%s: %w", fn, err)
 	}
