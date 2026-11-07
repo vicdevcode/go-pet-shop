@@ -2,11 +2,13 @@ package product
 
 import (
 	"context"
+
 	"go-pet-shop/internal/models"
 )
 
 type ProductsMock struct {
 	GetAllProductsFunc func(ctx context.Context) ([]models.Product, error)
+	GetProductByIDFunc func(ctx context.Context, id int) (models.Product, error)
 	CreateProductFunc  func(ctx context.Context, product models.Product) (int, error)
 	DeleteProductFunc  func(ctx context.Context, id int) error
 	UpdateProductFunc  func(ctx context.Context, product models.Product) error
@@ -17,6 +19,13 @@ func (m *ProductsMock) GetAllProducts(ctx context.Context) ([]models.Product, er
 		return m.GetAllProductsFunc(ctx)
 	}
 	return []models.Product{}, nil
+}
+
+func (m *ProductsMock) GetProductByID(ctx context.Context, id int) (models.Product, error) {
+	if m.GetProductByIDFunc != nil {
+		return m.GetProductByIDFunc(ctx, id)
+	}
+	return models.Product{}, nil
 }
 
 func (m *ProductsMock) CreateProduct(ctx context.Context, product models.Product) (int, error) {

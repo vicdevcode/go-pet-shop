@@ -20,6 +20,12 @@ tasks:
     cmds:
       - go run cmd/app/main.go
 
+  test:
+    desc: "Run server"
+    dotenv: [".env"]
+    cmds:
+      - go test ./...
+
   linter:
     desc: "Run linters on the codebase"
     cmds:
