@@ -40,6 +40,20 @@ func (s *Storage) GetAllProducts(ctx context.Context) ([]models.Product, error) 
 	return products, nil
 }
 
+func (s *Storage) GetProductByID(ctx context.Context, id int) (models.Product, error) {
+	const fn = "storage.postgres.product.GetProductByID"
+
+	row := s.db.QueryRow(ctx, `SELECT id, name, price, stock FROM products WHERE id = $1`, id)
+
+	var product models.Product
+
+	if err := row.Scan(&product.ID, &product.Name, &product.Price, &product.Stock); err != nil {
+		return models.Product{}, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	return product, nil
+}
+
 // CreateProduct - создает продукт и возвращает его ID
 func (s *Storage) CreateProduct(ctx context.Context, p models.Product) (int, error) {
 	const fn = "storage.postgres.product.CreateProduct"

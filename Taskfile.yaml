@@ -13,7 +13,13 @@ tasks:
     dotenv: [".env"]
     cmds:
       - go run cmd/migrator/main.go --migrations-path "./migrations"
-    
+
+  run:
+    desc: "Run server"
+    dotenv: [".env"]
+    cmds:
+      - go run cmd/app/main.go
+
   linter:
     desc: "Run linters on the codebase"
     cmds:

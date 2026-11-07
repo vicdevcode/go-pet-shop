@@ -3,7 +3,6 @@ package product
 import (
 	"context"
 	"fmt"
-	"go-pet-shop/internal/models"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -12,10 +11,13 @@ import (
 	"github.com/go-chi/chi"
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/render"
+
+	"go-pet-shop/internal/models"
 )
 
 type Products interface {
 	GetAllProducts(ctx context.Context) ([]models.Product, error)
+	GetProductByID(ctx context.Context, id int) (models.Product, error)
 	CreateProduct(ctx context.Context, product models.Product) (int, error)
 	DeleteProduct(ctx context.Context, id int) error
 	UpdateProduct(ctx context.Context, product models.Product) error
@@ -32,6 +34,7 @@ func New(log *slog.Logger, storage Products) *Handler {
 		storage: storage,
 	}
 }
+
 func (h *Handler) GetAllProducts(w http.ResponseWriter, r *http.Request) {
 	const fn = "handlers.products.GetAllProducts"
 	log := h.log.With(
@@ -40,7 +43,6 @@ func (h *Handler) GetAllProducts(w http.ResponseWriter, r *http.Request) {
 	)
 
 	items, err := h.storage.GetAllProducts(r.Context())
-
 	if err != nil {
 		log.Error("failed to get products", slog.Any("error", err))
 		w.WriteHeader(http.StatusInternalServerError)
@@ -51,12 +53,63 @@ func (h *Handler) GetAllProducts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Info("Retrieved products successfully",
+	log.Info(
+		"Retrieved products successfully",
 		slog.String("url", r.URL.String()),
 		slog.Int("count", len(items)),
 	)
 
 	render.JSON(w, r, items)
+}
+
+func (h *Handler) GetProductByID(w http.ResponseWriter, r *http.Request) {
+	const fn = "handlers.products.GetProductByID"
+
+	log := h.log.With(
+		slog.String("fn", fn),
+		slog.String("request_id", middleware.GetReqID(r.Context())),
+	)
+
+	idStr := chi.URLParam(r, "id")
+	if idStr == "" {
+		log.Error("empty id")
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "Product ID is required",
+		})
+		return
+	}
+
+	// Конвертируем ID в int
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		log.Error("invalid id format", slog.Any("error", err), slog.String("id", idStr))
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "Product ID must be a number",
+		})
+		return
+	}
+
+	item, err := h.storage.GetProductByID(r.Context(), id)
+	if err != nil {
+		log.Error("failed to get products", slog.Any("error", err))
+		w.WriteHeader(http.StatusInternalServerError)
+		render.JSON(w, r, map[string]string{
+			"error":   "Internal server error",
+			"message": "Failed to retrieve products",
+		})
+		return
+	}
+
+	log.Info(
+		"Retrieved products successfully",
+		slog.String("url", r.URL.String()),
+	)
+
+	render.JSON(w, r, item)
 }
 
 func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +176,8 @@ func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Info("Product created successfully",
+	log.Info(
+		"Product created successfully",
 		slog.Int("id", productID),
 		slog.String("name", product.Name),
 		slog.String("url", r.URL.String()),
@@ -196,7 +250,8 @@ func (h *Handler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Info("Deleted product successfully",
+	log.Info(
+		"Deleted product successfully",
 		slog.Int("id", id),
 		slog.String("url", r.URL.String()),
 	)
@@ -313,7 +368,8 @@ func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Info("Product updated successfully",
+	log.Info(
+		"Product updated successfully",
 		slog.Int("id", id),
 		slog.String("name", product.Name),
 		slog.String("url", r.URL.String()),

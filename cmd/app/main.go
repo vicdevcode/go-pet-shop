@@ -2,11 +2,6 @@ package main
 
 import (
 	"context"
-	"go-pet-shop/internal/config"
-	"go-pet-shop/internal/handlers"
-	"go-pet-shop/internal/handlers/product"
-	"go-pet-shop/internal/lib/logger"
-	"go-pet-shop/internal/storage/postgres"
 	"log/slog"
 	"net/http"
 	"os"
@@ -16,6 +11,12 @@ import (
 
 	"github.com/go-chi/chi"
 	"github.com/go-chi/chi/middleware"
+
+	"go-pet-shop/internal/config"
+	"go-pet-shop/internal/handlers"
+	"go-pet-shop/internal/handlers/product"
+	"go-pet-shop/internal/lib/logger"
+	"go-pet-shop/internal/storage/postgres"
 )
 
 func main() {
@@ -54,6 +55,7 @@ func main() {
 	productHandler := product.New(log, storage)
 	router.Get("/health", handlers.StatusHandler)
 	router.Get("/products", productHandler.GetAllProducts)
+	router.Get("/product/{id}", productHandler.GetProductByID)
 	router.Post("/products", productHandler.CreateProduct)
 	router.Delete("/products/{id}", productHandler.DeleteProduct)
 	router.Put("/products/{id}", productHandler.UpdateProduct)
