@@ -112,7 +112,7 @@ func TestGetProductByID_Error(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	if w.Code != http.StatusInternalServerError {
-		t.Fatalf("expected 200, got %d", w.Code)
+		t.Fatalf("expected 500, got %d", w.Code)
 	}
 }
 
