@@ -80,9 +80,9 @@ func TestGetProductByID_Success(t *testing.T) {
 	handler := New(slog.Default(), mock)
 
 	router := chi.NewRouter()
-	router.Get("/product/{id}", handler.GetProductByID)
+	router.Get("/products/{id}", handler.GetProductByID)
 
-	req := httptest.NewRequest(http.MethodGet, "/product/1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/products/1", nil)
 
 	w := httptest.NewRecorder()
 
@@ -103,9 +103,9 @@ func TestGetProductByID_Error(t *testing.T) {
 	handler := New(slog.Default(), mock)
 
 	router := chi.NewRouter()
-	router.Get("/product/{id}", handler.GetProductByID)
+	router.Get("/products/{id}", handler.GetProductByID)
 
-	req := httptest.NewRequest(http.MethodGet, "/product/0", nil)
+	req := httptest.NewRequest(http.MethodGet, "/products/0", nil)
 
 	w := httptest.NewRecorder()
 

@@ -50,14 +50,14 @@ func main() {
 	router.Use(middleware.RequestID)
 	router.Use(middleware.Recoverer)
 	// из-за этого middleware не работает /{email}, т.к. обрезает .com
-	// router.Use(middleware.URLFormat)
+	router.Use(middleware.URLFormat)
 	router.Use(logger.CustomLogger(log))
 
 	// Handlers
 	productHandler := product.New(log, storage)
 	router.Get("/health", handlers.StatusHandler)
 	router.Get("/products", productHandler.GetAllProducts)
-	router.Get("/product/{id}", productHandler.GetProductByID)
+	router.Get("/products/{id}", productHandler.GetProductByID)
 	router.Post("/products", productHandler.CreateProduct)
 	router.Delete("/products/{id}", productHandler.DeleteProduct)
 	router.Put("/products/{id}", productHandler.UpdateProduct)

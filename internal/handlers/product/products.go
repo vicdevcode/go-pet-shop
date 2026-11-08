@@ -99,13 +99,13 @@ func (h *Handler) GetProductByID(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		render.JSON(w, r, map[string]string{
 			"error":   "Internal server error",
-			"message": "Failed to retrieve products",
+			"message": "Failed to get product by id",
 		})
 		return
 	}
 
 	log.Info(
-		"Retrieved products successfully",
+		"Got product by id",
 		slog.String("url", r.URL.String()),
 	)
 
@@ -185,7 +185,7 @@ func (h *Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 
 	// Возвращаем созданный продукт с его ID
 	product.ID = productID
-	render.JSON(w, r, map[string]interface{}{
+	render.JSON(w, r, map[string]any{
 		"status":  "Product created successfully",
 		"id":      productID,
 		"product": product,
@@ -233,7 +233,7 @@ func (h *Handler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 			strings.Contains(strings.ToLower(err.Error()), "rows affected: 0") {
 			log.Warn("product not found for deletion", slog.Int("id", id))
 			w.WriteHeader(http.StatusNotFound)
-			render.JSON(w, r, map[string]interface{}{
+			render.JSON(w, r, map[string]any{
 				"error":   "Not found",
 				"message": fmt.Sprintf("Product with ID %d does not exist", id),
 				"id":      id,
@@ -256,7 +256,7 @@ func (h *Handler) DeleteProduct(w http.ResponseWriter, r *http.Request) {
 		slog.String("url", r.URL.String()),
 	)
 
-	render.JSON(w, r, map[string]interface{}{
+	render.JSON(w, r, map[string]any{
 		"status":  "Product deleted successfully",
 		"id":      id,
 		"message": fmt.Sprintf("Product with ID %d has been deleted", id),
@@ -351,7 +351,7 @@ func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 			strings.Contains(strings.ToLower(err.Error()), "rows affected: 0") {
 			log.Warn("product not found for update", slog.Int("id", id))
 			w.WriteHeader(http.StatusNotFound)
-			render.JSON(w, r, map[string]interface{}{
+			render.JSON(w, r, map[string]any{
 				"error":   "Not found",
 				"message": fmt.Sprintf("Product with ID %d does not exist", id),
 				"id":      id,
@@ -376,7 +376,7 @@ func (h *Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 	)
 
 	// Возвращаем обновленный продукт
-	render.JSON(w, r, map[string]interface{}{
+	render.JSON(w, r, map[string]any{
 		"status":  "Product updated successfully",
 		"id":      id,
 		"product": product,
