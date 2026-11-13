@@ -52,7 +52,7 @@ func (s *Storage) GetOrderByID(ctx context.Context, id int) (models.Order, error
 		return models.Order{}, fmt.Errorf("%s: %w", fn, err)
 	}
 
-	return models.Order{}, nil
+	return order, nil
 }
 
 func (s *Storage) GetOrdersByUserEmail(ctx context.Context, email string) ([]models.Order, error) {
@@ -60,7 +60,7 @@ func (s *Storage) GetOrdersByUserEmail(ctx context.Context, email string) ([]mod
 
 	rows, err := s.db.Query(
 		ctx,
-		"SELECT id, user_id, total_price, created_at FROM orders AS o JOIN (SELECT id FROM users WHERE email = $1) AS u ON u.id = o.user_id",
+		"SELECT o.id, o.user_id, o.total_price, o.created_at FROM orders AS o JOIN users AS u ON u.id = o.user_id WHERE u.email = $1",
 		email,
 	)
 	if err != nil {
@@ -92,7 +92,7 @@ func (s *Storage) GetOrderItemsByOrderID(
 
 	rows, err := s.db.Query(
 		ctx,
-		"SELECT id, order_id, product_id, quantity WHERE order_id = $1",
+		"SELECT id, order_id, product_id, quantity FROM order_items WHERE order_id = $1",
 		orderID,
 	)
 	if err != nil {
