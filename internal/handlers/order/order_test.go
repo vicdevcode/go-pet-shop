@@ -1,0 +1,357 @@
+package order
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/go-chi/chi"
+
+	"go-pet-shop/internal/models"
+)
+
+// =======================
+// Get Orders By User Email
+// =======================
+
+func TestGetOrderByUserEmail_Success(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrdersByUserEmailFunc: func(ctx context.Context, email string) ([]models.Order, error) {
+			return []models.Order{
+				{ID: 1, UserID: 1, TotalPrice: 120.50},
+			}, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/users/{email}/orders", handler.GetOrderByUserEmail)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/test@gmail.com/orders", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d", w.Code)
+	}
+}
+
+func TestGetOrderByUserEmail_Error(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrdersByUserEmailFunc: func(ctx context.Context, email string) ([]models.Order, error) {
+			return nil, errors.New("DB error")
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/users/{email}/orders", handler.GetOrderByUserEmail)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/test@gmail.com/orders", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", w.Code)
+	}
+}
+
+// =======================
+// Get Order By ID
+// =======================
+
+func TestGetOrderByID_Success(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderByIDFunc: func(ctx context.Context, id int) (models.Order, error) {
+			return models.Order{ID: 1, UserID: 1, TotalPrice: 89.99}, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/orders/{id}", handler.GetOrderByID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/1", nil)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestGetOrderByID_Error(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderByIDFunc: func(ctx context.Context, id int) (models.Order, error) {
+			return models.Order{}, errors.New("DB error")
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/orders/{id}", handler.GetOrderByID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/0", nil)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", w.Code)
+	}
+}
+
+// =======================
+// Create Order
+// =======================
+
+func TestCreateOrder_Success(t *testing.T) {
+	mock := &OrdersMock{
+		CreateOrderFunc: func(ctx context.Context, order models.Order) (int, error) {
+			return 1, nil
+		},
+	}
+
+	mockOrder := models.Order{UserID: 1, TotalPrice: 40.12}
+
+	bodyJSON, _ := json.Marshal(mockOrder)
+
+	body := bytes.NewReader(bodyJSON)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders", body)
+	w := httptest.NewRecorder()
+
+	handler := New(slog.Default(), mock)
+	handler.CreateOrder(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got: %d", w.Code)
+	}
+}
+
+func TestCreateOrder_BadRequest(t *testing.T) {
+	mock := &OrdersMock{
+		CreateOrderFunc: func(ctx context.Context, order models.Order) (int, error) {
+			return 1, nil
+		},
+	}
+
+	type BadOrder struct {
+		UserID     string
+		TotalPrice string
+	}
+
+	mockOrder := BadOrder{UserID: "bad", TotalPrice: "bad"}
+
+	bodyJSON, _ := json.Marshal(mockOrder)
+
+	body := bytes.NewReader(bodyJSON)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders", body)
+	w := httptest.NewRecorder()
+
+	handler := New(slog.Default(), mock)
+	handler.CreateOrder(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got: %d", w.Code)
+	}
+}
+
+func TestCreateOrder_Fail(t *testing.T) {
+	mock := &OrdersMock{
+		CreateOrderFunc: func(ctx context.Context, order models.Order) (int, error) {
+			return 0, errors.New("something happened!")
+		},
+	}
+
+	mockOrder := models.Order{UserID: 1, TotalPrice: 40.12}
+
+	bodyJSON, _ := json.Marshal(mockOrder)
+
+	body := bytes.NewReader(bodyJSON)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders", body)
+	w := httptest.NewRecorder()
+
+	handler := New(slog.Default(), mock)
+	handler.CreateOrder(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got: %d", w.Code)
+	}
+}
+
+// =======================
+// Add Order Item
+// =======================
+
+func TestAddOrderItem_Success(t *testing.T) {
+	mock := &OrdersMock{
+		AddOrderItemFunc: func(ctx context.Context, orderItem models.OrderItem) error {
+			return nil
+		},
+	}
+
+	mockItem := models.OrderItem{ProductID: 2, Quantity: 3}
+
+	bodyJSON, _ := json.Marshal(mockItem)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Post("/orders/{id}/items", handler.AddOrderItem)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders/1/items", body)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got: %d", w.Code)
+	}
+}
+
+func TestAddOrderItem_BadRequest(t *testing.T) {
+	mock := &OrdersMock{
+		AddOrderItemFunc: func(ctx context.Context, orderItem models.OrderItem) error {
+			return nil
+		},
+	}
+
+	mockItem := models.OrderItem{ProductID: 2, Quantity: 3}
+
+	bodyJSON, _ := json.Marshal(mockItem)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Post("/orders/{id}/items", handler.AddOrderItem)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders/hey/items", body)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got: %d", w.Code)
+	}
+}
+
+func TestAddOrderItem_Fail(t *testing.T) {
+	mock := &OrdersMock{
+		AddOrderItemFunc: func(ctx context.Context, orderItem models.OrderItem) error {
+			return errors.New("bad happening")
+		},
+	}
+
+	mockItem := models.OrderItem{ProductID: 2, Quantity: 3}
+
+	bodyJSON, _ := json.Marshal(mockItem)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Post("/orders/{id}/items", handler.AddOrderItem)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders/1/items", body)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got: %d", w.Code)
+	}
+}
+
+// =======================
+// Get Order Items By Order ID
+// =======================
+
+func TestGetOrderItemsByOrderID_Success(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderItemsByOrderIDFunc: func(ctx context.Context, orderID int) ([]models.OrderItem, error) {
+			return []models.OrderItem{
+				{ID: 1, OrderID: orderID, ProductID: 2, Quantity: 3},
+			}, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Get("/orders/{id}/items", handler.GetOrderItemsByOrderID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/1/items", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got: %d", w.Code)
+	}
+}
+
+func TestGetOrderItemsByOrderID_BadRequest(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderItemsByOrderIDFunc: func(ctx context.Context, orderID int) ([]models.OrderItem, error) {
+			return nil, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Get("/orders/{id}/items", handler.GetOrderItemsByOrderID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/bad_id/items", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got: %d", w.Code)
+	}
+}
+
+func TestGetOrderItemsByOrderID_Fail(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderItemsByOrderIDFunc: func(ctx context.Context, orderID int) ([]models.OrderItem, error) {
+			return nil, errors.New("something bad happened >:(")
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Get("/orders/{id}/items", handler.GetOrderItemsByOrderID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/1/items", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got: %d", w.Code)
+	}
+}
