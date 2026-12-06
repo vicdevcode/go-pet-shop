@@ -22,6 +22,11 @@ type Orders interface {
 	GetOrderByID(ctx context.Context, id int) (models.Order, error)
 	GetOrdersByUserEmail(ctx context.Context, email string) ([]models.Order, error)
 	GetOrderItemsByOrderID(ctx context.Context, orderID int) ([]models.OrderItem, error)
+	PlaceOrder(
+		ctx context.Context,
+		userEmail string,
+		items []models.OrderItem,
+	) (int, error)
 }
 
 type Handler struct {
@@ -34,6 +39,81 @@ func New(log *slog.Logger, storage Orders) *Handler {
 		log:     log,
 		storage: storage,
 	}
+}
+
+type CheckoutBody struct {
+	Email      string
+	OrderItems []models.OrderItem
+}
+
+func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
+	const fn = "handlers.orders.Checkout"
+
+	log := h.log.With(
+		slog.String("fn", fn),
+		slog.String("request_id", middleware.GetReqID(r.Context())),
+	)
+
+	log.Info("Checkout order", slog.String("url", r.URL.String()))
+
+	var body CheckoutBody
+	if err := render.DecodeJSON(r.Body, &body); err != nil {
+		log.Error("failed to decode request body", slog.Any("error", err))
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "Invalid JSON payload",
+		})
+		return
+	}
+
+	if len(body.Email) == 0 {
+		log.Error("email is empty")
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "Email is required",
+		})
+		return
+	}
+
+	if len(body.OrderItems) == 0 {
+		log.Error("order items is empty")
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "Order items are required",
+		})
+		return
+	}
+
+	for _, item := range body.OrderItems {
+		if item.Quantity <= 0 {
+			log.Error("order item's quantity is 0")
+			w.WriteHeader(http.StatusBadRequest)
+			render.JSON(w, r, map[string]string{
+				"error":   "Bad request",
+				"message": "Order item's quantity should be greater than 0",
+			})
+			return
+		}
+	}
+
+	orderID, err := h.storage.PlaceOrder(r.Context(), body.Email, body.OrderItems)
+	if err != nil {
+		log.Error("failed to checkout", slog.Any("error", err))
+		w.WriteHeader(http.StatusInternalServerError)
+		render.JSON(w, r, map[string]string{
+			"error":   "Internal server error",
+			"message": "Failed to checkout",
+		})
+		return
+	}
+
+	render.JSON(w, r, map[string]any{
+		"status": "Order placed successfully",
+		"id":     orderID,
+	})
 }
 
 func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {

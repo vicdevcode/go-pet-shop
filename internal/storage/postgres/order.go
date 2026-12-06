@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 func (s *Storage) CreateOrder(ctx context.Context, order models.Order) (int, error) {
@@ -110,4 +111,90 @@ func (s *Storage) GetOrderItemsByOrderID(
 	}
 
 	return orderItems, nil
+}
+
+func (s *Storage) PlaceOrder(
+	ctx context.Context,
+	userEmail string,
+	items []models.OrderItem,
+) (int, error) {
+	const fn = "storage.postgres.order.PlaceOrder"
+
+	if len(items) == 0 {
+		return 0, fmt.Errorf("%s: %w", fn, storage.ErrInvalidInput)
+	}
+
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", fn, err)
+	}
+	defer tx.Rollback(ctx)
+
+	var total float64
+	for _, orderItem := range items {
+		tag, err := tx.Exec(
+			ctx,
+			"UPDATE products SET stock = stock - $1 WHERE id = $2 AND stock >= $1",
+			orderItem.Quantity,
+			orderItem.ProductID,
+		)
+		if err != nil {
+			return 0, fmt.Errorf("%s: %w", fn, err)
+		}
+
+		if tag.RowsAffected() == 0 {
+			return 0, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
+
+		var price float64
+		row := tx.QueryRow(ctx, "SELECT price FROM products WHERE id = $1", orderItem.ProductID)
+		if err := row.Scan(&price); err != nil {
+			return 0, fmt.Errorf("%s: %w", fn, err)
+		}
+		total += price * float64(orderItem.Quantity)
+	}
+
+	var userID int
+	row := tx.QueryRow(ctx, "SELECT id FROM users WHERE email = $1", userEmail)
+	if err := row.Scan(&userID); err != nil {
+		return 0, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	var orderID int
+	row = tx.QueryRow(
+		ctx,
+		"INSERT INTO orders (user_id, total_price) VALUES ($1, $2) RETURNING id",
+		userID,
+		total,
+	)
+	if err := row.Scan(&orderID); err != nil {
+		return 0, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	for _, orderItem := range items {
+		if _, err := tx.Exec(
+			ctx,
+			"INSERT INTO order_items (order_id, product_id, quantity) VALUES ($1, $2, $3)",
+			orderID,
+			orderItem.ProductID,
+			orderItem.Quantity,
+		); err != nil {
+			return 0, fmt.Errorf("%s: %w", fn, err)
+		}
+	}
+
+	if _, err := tx.Exec(
+		ctx,
+		"INSERT INTO transactions (order_id, amount) VALUES ($1, $2)",
+		orderID,
+		total,
+	); err != nil {
+		return 0, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return 0, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	return orderID, nil
 }
