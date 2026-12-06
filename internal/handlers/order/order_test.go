@@ -448,3 +448,78 @@ func TestGetOrderItemsByOrderID_Fail(t *testing.T) {
 		t.Fatalf("expected 500, got: %d", w.Code)
 	}
 }
+
+// =======================
+// Get User Order History
+// =======================
+func TestGetUserOrderHistory_Success(t *testing.T) {
+	mock := &OrdersMock{
+		GetUserOrderHistoryFunc: func(ctx context.Context, email string) ([]models.OrderDetail, error) {
+			return []models.OrderDetail{
+				{
+					ID:         1,
+					TotalPrice: 120.50,
+					Status:     "completed",
+					Items: []models.OrderItem{
+						{ID: 1, OrderID: 1, ProductID: 2, Quantity: 3},
+					},
+				},
+			}, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/users/{email}/history", handler.GetUserOrderHistory)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/test@gmail.com/history", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestGetUserOrderHistory_BadRequest(t *testing.T) {
+	mock := &OrdersMock{
+		GetUserOrderHistoryFunc: func(ctx context.Context, email string) ([]models.OrderDetail, error) {
+			return []models.OrderDetail{}, nil
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	req := httptest.NewRequest(http.MethodGet, "/users//history", nil)
+	w := httptest.NewRecorder()
+
+	handler.GetUserOrderHistory(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got: %d", w.Code)
+	}
+}
+
+func TestGetUserOrderHistory_Error(t *testing.T) {
+	mock := &OrdersMock{
+		GetUserOrderHistoryFunc: func(ctx context.Context, email string) ([]models.OrderDetail, error) {
+			return nil, errors.New("DB error")
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/users/{email}/history", handler.GetUserOrderHistory)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/test@gmail.com/history", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", w.Code)
+	}
+}

@@ -13,6 +13,7 @@ type OrdersMock struct {
 	GetOrdersByUserEmailFunc   func(ctx context.Context, email string) ([]models.Order, error)
 	GetOrderItemsByOrderIDFunc func(ctx context.Context, orderID int) ([]models.OrderItem, error)
 	PlaceOrderFunc             func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error)
+	GetUserOrderHistoryFunc    func(ctx context.Context, email string) ([]models.OrderDetail, error)
 }
 
 func (m *OrdersMock) CreateOrder(ctx context.Context, order models.Order) (int, error) {
@@ -59,4 +60,14 @@ func (m *OrdersMock) PlaceOrder(
 		return m.PlaceOrderFunc(ctx, userEmail, items)
 	}
 	return 0, nil
+}
+
+func (m *OrdersMock) GetUserOrderHistory(
+	ctx context.Context,
+	email string,
+) ([]models.OrderDetail, error) {
+	if m.GetUserOrderHistoryFunc != nil {
+		return m.GetUserOrderHistoryFunc(ctx, email)
+	}
+	return []models.OrderDetail{}, nil
 }
