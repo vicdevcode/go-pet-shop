@@ -2,7 +2,10 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"go-pet-shop/internal/models"
 	"go-pet-shop/internal/storage"
@@ -48,6 +51,9 @@ func (s *Storage) GetProductByID(ctx context.Context, id int) (models.Product, e
 	var product models.Product
 
 	if err := row.Scan(&product.ID, &product.Name, &product.Price, &product.Stock); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.Product{}, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
 		return models.Product{}, fmt.Errorf("%s: %w", fn, err)
 	}
 

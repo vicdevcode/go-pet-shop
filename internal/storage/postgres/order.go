@@ -2,7 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"go-pet-shop/internal/models"
 	"go-pet-shop/internal/storage"
@@ -33,6 +37,10 @@ func (s *Storage) AddOrderItem(ctx context.Context, orderItem models.OrderItem) 
 		orderItem.Quantity,
 	)
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" { // product или order не существует
+			return fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
 		return fmt.Errorf("%s: %w", fn, err)
 	}
 
@@ -50,6 +58,9 @@ func (s *Storage) GetOrderByID(ctx context.Context, id int) (models.Order, error
 
 	var order models.Order
 	if err := row.Scan(&order.ID, &order.UserID, &order.TotalPrice, &order.CreatedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.Order{}, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
 		return models.Order{}, fmt.Errorf("%s: %w", fn, err)
 	}
 
@@ -143,7 +154,11 @@ func (s *Storage) PlaceOrder(
 		}
 
 		if tag.RowsAffected() == 0 {
-			return 0, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+			return 0, fmt.Errorf(
+				"%s: %w",
+				fn,
+				storage.ErrInsufficientStock,
+			)
 		}
 
 		var price float64
@@ -157,6 +172,9 @@ func (s *Storage) PlaceOrder(
 	var userID int
 	row := tx.QueryRow(ctx, "SELECT id FROM users WHERE email = $1", userEmail)
 	if err := row.Scan(&userID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
 		return 0, fmt.Errorf("%s: %w", fn, err)
 	}
 

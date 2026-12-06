@@ -2,9 +2,13 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 func (s *Storage) GetAllUsers(ctx context.Context) ([]models.User, error) {
@@ -41,6 +45,9 @@ func (s *Storage) GetUserByEmail(ctx context.Context, email string) (models.User
 	var user models.User
 
 	if err := row.Scan(&user.ID, &user.Name, &user.Email); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return models.User{}, fmt.Errorf("%s: %w", fn, storage.ErrNotFound)
+		}
 		return models.User{}, fmt.Errorf("%s: %w", fn, err)
 	}
 

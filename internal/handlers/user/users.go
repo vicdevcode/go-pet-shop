@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/render"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 type Users interface {
@@ -77,10 +79,22 @@ func (h *Handler) GetUserByEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	email = email + urlFormat
+	if urlFormat != "" {
+		email = email + "." + urlFormat
+	}
 
 	user, err := h.storage.GetUserByEmail(r.Context(), email)
 	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			log.Warn("user not found", slog.String("email", email))
+			w.WriteHeader(http.StatusNotFound)
+			render.JSON(w, r, map[string]string{
+				"error":   "Not found",
+				"message": "User not found",
+			})
+			return
+		}
+
 		log.Error("failed to get products", slog.Any("error", err))
 		w.WriteHeader(http.StatusInternalServerError)
 		render.JSON(w, r, map[string]string{
@@ -150,6 +164,7 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		slog.String("url", r.URL.String()),
 	)
 
+	w.WriteHeader(http.StatusCreated)
 	render.JSON(w, r, map[string]any{
 		"status": "User created successfully",
 	})

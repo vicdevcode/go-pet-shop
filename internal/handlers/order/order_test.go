@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 // =======================
@@ -115,6 +116,27 @@ func TestGetOrderByID_Error(t *testing.T) {
 	}
 }
 
+func TestGetOrderByID_NotFound(t *testing.T) {
+	mock := &OrdersMock{
+		GetOrderByIDFunc: func(ctx context.Context, id int) (models.Order, error) {
+			return models.Order{}, storage.ErrNotFound
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Get("/orders/{id}", handler.GetOrderByID)
+
+	req := httptest.NewRequest(http.MethodGet, "/orders/1", nil)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got: %d", w.Code)
+	}
+}
+
 // =======================
 // Create Order
 // =======================
@@ -138,8 +160,8 @@ func TestCreateOrder_Success(t *testing.T) {
 	handler := New(slog.Default(), mock)
 	handler.CreateOrder(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got: %d", w.Code)
 	}
 }
 
@@ -224,8 +246,8 @@ func TestAddOrderItem_Success(t *testing.T) {
 
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got: %d", w.Code)
 	}
 }
 
@@ -287,6 +309,35 @@ func TestAddOrderItem_Fail(t *testing.T) {
 	}
 }
 
+func TestAddOrderItem_NotFound(t *testing.T) {
+	mock := &OrdersMock{
+		AddOrderItemFunc: func(ctx context.Context, orderItem models.OrderItem) error {
+			return storage.ErrNotFound
+		},
+	}
+
+	mockItem := models.OrderItem{ProductID: 2, Quantity: 3}
+
+	bodyJSON, _ := json.Marshal(mockItem)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Post("/orders/{id}/items", handler.AddOrderItem)
+
+	req := httptest.NewRequest(http.MethodPost, "/orders/1/items", body)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got: %d", w.Code)
+	}
+}
+
 // =======================
 // Checkout
 // =======================
@@ -316,8 +367,8 @@ func TestCheckout_Success(t *testing.T) {
 
 	router.ServeHTTP(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d", w.Code)
 	}
 }
 
@@ -377,6 +428,66 @@ func TestCheckout_Fail(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("expected 500, got %d", w.Code)
+	}
+}
+
+func TestCheckout_NotFound(t *testing.T) {
+	mock := &OrdersMock{
+		PlaceOrderFunc: func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error) {
+			return 0, storage.ErrNotFound
+		},
+	}
+
+	mockBody := CheckoutBody{
+		Email:      "test@gmail.com",
+		OrderItems: []models.OrderItem{{ProductID: 2, Quantity: 3}},
+	}
+
+	bodyJSON, _ := json.Marshal(mockBody)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Post("/checkout", handler.Checkout)
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", body)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got: %d", w.Code)
+	}
+}
+
+func TestCheckout_Conflict(t *testing.T) {
+	mock := &OrdersMock{
+		PlaceOrderFunc: func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error) {
+			return 0, storage.ErrInsufficientStock
+		},
+	}
+
+	mockBody := CheckoutBody{
+		Email:      "test@gmail.com",
+		OrderItems: []models.OrderItem{{ProductID: 2, Quantity: 3}},
+	}
+
+	bodyJSON, _ := json.Marshal(mockBody)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Post("/checkout", handler.Checkout)
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", body)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusConflict {
+		t.Fatalf("expected 409, got: %d", w.Code)
 	}
 }
 

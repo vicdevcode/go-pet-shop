@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 // =======================
@@ -117,6 +118,29 @@ func TestGetUserByID_Error(t *testing.T) {
 	}
 }
 
+func TestGetUserByID_NotFound(t *testing.T) {
+	mock := &UsersMock{
+		GetUserByEmailFunc: func(ctx context.Context, email string) (models.User, error) {
+			return models.User{}, storage.ErrNotFound
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/users/{email}", handler.GetUserByEmail)
+
+	req := httptest.NewRequest(http.MethodGet, "/users/nobody@gmail.com", nil)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", w.Code)
+	}
+}
+
 // =======================
 // Create User
 // =======================
@@ -140,8 +164,8 @@ func TestCreateUser_Success(t *testing.T) {
 	handler := New(slog.Default(), mock)
 	handler.CreateUser(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got: %d", w.Code)
 	}
 }
 

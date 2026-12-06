@@ -2,6 +2,7 @@ package order
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/go-chi/render"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 type Orders interface {
@@ -141,15 +143,40 @@ func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
 
 	orderID, err := h.storage.PlaceOrder(r.Context(), body.Email, body.OrderItems)
 	if err != nil {
-		log.Error("failed to checkout", slog.Any("error", err))
-		w.WriteHeader(http.StatusInternalServerError)
-		render.JSON(w, r, map[string]string{
-			"error":   "Internal server error",
-			"message": "Failed to checkout",
-		})
+		switch {
+		case errors.Is(err, storage.ErrInsufficientStock):
+			log.Warn("not enough stock for checkout", slog.Any("error", err))
+			w.WriteHeader(http.StatusConflict)
+			render.JSON(w, r, map[string]string{
+				"error":   "Conflict",
+				"message": "Not enough stock for the order",
+			})
+		case errors.Is(err, storage.ErrNotFound):
+			log.Warn("user not found for checkout", slog.String("email", body.Email))
+			w.WriteHeader(http.StatusNotFound)
+			render.JSON(w, r, map[string]string{
+				"error":   "Not found",
+				"message": "User not found",
+			})
+		case errors.Is(err, storage.ErrInvalidInput):
+			log.Warn("invalid checkout input")
+			w.WriteHeader(http.StatusBadRequest)
+			render.JSON(w, r, map[string]string{
+				"error":   "Bad request",
+				"message": "Order items are required",
+			})
+		default:
+			log.Error("failed to checkout", slog.Any("error", err))
+			w.WriteHeader(http.StatusInternalServerError)
+			render.JSON(w, r, map[string]string{
+				"error":   "Internal server error",
+				"message": "Failed to checkout",
+			})
+		}
 		return
 	}
 
+	w.WriteHeader(http.StatusCreated)
 	render.JSON(w, r, map[string]any{
 		"status": "Order placed successfully",
 		"id":     orderID,
@@ -216,6 +243,7 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	)
 
 	order.ID = orderID
+	w.WriteHeader(http.StatusCreated)
 	render.JSON(w, r, map[string]any{
 		"status": "Order created successfully",
 		"id":     orderID,
@@ -289,6 +317,20 @@ func (h *Handler) AddOrderItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.storage.AddOrderItem(r.Context(), orderItem); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			log.Warn(
+				"order or product not found",
+				slog.Int("order_id", orderItem.OrderID),
+				slog.Int("product_id", orderItem.ProductID),
+			)
+			w.WriteHeader(http.StatusNotFound)
+			render.JSON(w, r, map[string]string{
+				"error":   "Not found",
+				"message": "Order or product does not exist",
+			})
+			return
+		}
+
 		log.Error("failed to add order item", slog.Any("error", err))
 		w.WriteHeader(http.StatusInternalServerError)
 		render.JSON(w, r, map[string]string{
@@ -306,6 +348,7 @@ func (h *Handler) AddOrderItem(w http.ResponseWriter, r *http.Request) {
 		slog.String("url", r.URL.String()),
 	)
 
+	w.WriteHeader(http.StatusCreated)
 	render.JSON(w, r, map[string]any{
 		"status":     "Order item added successfully",
 		"order_item": orderItem,
@@ -344,6 +387,16 @@ func (h *Handler) GetOrderByID(w http.ResponseWriter, r *http.Request) {
 
 	item, err := h.storage.GetOrderByID(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			log.Warn("order not found", slog.Int("id", id))
+			w.WriteHeader(http.StatusNotFound)
+			render.JSON(w, r, map[string]string{
+				"error":   "Not found",
+				"message": "Order not found",
+			})
+			return
+		}
+
 		log.Error("failed to get order by id", slog.Any("error", err))
 		w.WriteHeader(http.StatusInternalServerError)
 		render.JSON(w, r, map[string]string{

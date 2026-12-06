@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi"
 
 	"go-pet-shop/internal/models"
+	"go-pet-shop/internal/storage"
 )
 
 // =======================
@@ -116,6 +117,29 @@ func TestGetProductByID_Error(t *testing.T) {
 	}
 }
 
+func TestGetProductByID_NotFound(t *testing.T) {
+	mock := &ProductsMock{
+		GetProductByIDFunc: func(ctx context.Context, id int) (models.Product, error) {
+			return models.Product{}, storage.ErrNotFound
+		},
+	}
+
+	handler := New(slog.Default(), mock)
+
+	router := chi.NewRouter()
+	router.Get("/products/{id}", handler.GetProductByID)
+
+	req := httptest.NewRequest(http.MethodGet, "/products/1", nil)
+
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", w.Code)
+	}
+}
+
 // =======================
 // Create Product
 // =======================
@@ -139,8 +163,8 @@ func TestCreateProduct_Success(t *testing.T) {
 	handler := New(slog.Default(), mock)
 	handler.CreateProduct(w, req)
 
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got: %d", w.Code)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got: %d", w.Code)
 	}
 }
 
