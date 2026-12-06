@@ -62,6 +62,7 @@ func main() {
 	router.Post("/products", productHandler.CreateProduct)
 	router.Delete("/products/{id}", productHandler.DeleteProduct)
 	router.Put("/products/{id}", productHandler.UpdateProduct)
+	router.Get("/products/popular", productHandler.GetPopularProducts)
 
 	userHandler := user.New(log, storage)
 	router.Post("/users", userHandler.CreateUser)
@@ -74,6 +75,7 @@ func main() {
 	router.Post("/orders/{id}/items", orderHandler.AddOrderItem)
 	router.Get("/orders/{id}", orderHandler.GetOrderByID)
 	router.Get("/users/{email}/orders", orderHandler.GetOrderByUserEmail)
+	router.Get("/users/{email}/history", orderHandler.GetUserOrderHistory)
 
 	// Settings and started server
 	srv := &http.Server{

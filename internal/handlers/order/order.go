@@ -27,6 +27,7 @@ type Orders interface {
 		userEmail string,
 		items []models.OrderItem,
 	) (int, error)
+	GetUserOrderHistory(ctx context.Context, email string) ([]models.OrderDetail, error)
 }
 
 type Handler struct {
@@ -39,6 +40,45 @@ func New(log *slog.Logger, storage Orders) *Handler {
 		log:     log,
 		storage: storage,
 	}
+}
+
+func (h *Handler) GetUserOrderHistory(w http.ResponseWriter, r *http.Request) {
+	const fn = "handlers.orders.GetUserOrderHistory"
+
+	log := h.log.With(
+		slog.String("fn", fn),
+		slog.String("request_id", middleware.GetReqID(r.Context())),
+	)
+
+	log.Info("Get user order history", slog.String("url", r.URL.String()))
+
+	urlFormat, _ := r.Context().Value(middleware.URLFormatCtxKey).(string)
+
+	email := chi.URLParam(r, "email")
+	if email == "" {
+		log.Error("empty email")
+		w.WriteHeader(http.StatusBadRequest)
+		render.JSON(w, r, map[string]string{
+			"error":   "Bad request",
+			"message": "User email is required",
+		})
+		return
+	}
+
+	email = email + urlFormat
+
+	orderHistory, err := h.storage.GetUserOrderHistory(r.Context(), email)
+	if err != nil {
+		log.Error("error in getting order history")
+		w.WriteHeader(http.StatusInternalServerError)
+		render.JSON(w, r, map[string]string{
+			"error":   "Internal Server Error",
+			"message": "Failed to get order history",
+		})
+		return
+	}
+
+	render.JSON(w, r, orderHistory)
 }
 
 type CheckoutBody struct {

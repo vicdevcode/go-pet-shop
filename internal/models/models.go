@@ -9,6 +9,11 @@ type Product struct {
 	Stock int // количество на складе
 }
 
+type PopularProduct struct {
+	Product
+	TotalSold int
+}
+
 type User struct {
 	ID    int
 	Name  string
@@ -27,4 +32,12 @@ type OrderItem struct {
 	OrderID   int
 	ProductID int
 	Quantity  int
+}
+
+type OrderDetail struct {
+	ID         int
+	TotalPrice float64
+	Status     string
+	CreatedAt  time.Time
+	Items      []OrderItem
 }

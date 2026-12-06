@@ -21,6 +21,7 @@ type Products interface {
 	CreateProduct(ctx context.Context, product models.Product) (int, error)
 	DeleteProduct(ctx context.Context, id int) error
 	UpdateProduct(ctx context.Context, product models.Product) error
+	GetPopularProducts(ctx context.Context) ([]models.PopularProduct, error)
 }
 
 type Handler struct {
@@ -33,6 +34,36 @@ func New(log *slog.Logger, storage Products) *Handler {
 		log:     log,
 		storage: storage,
 	}
+}
+
+func (h *Handler) GetPopularProducts(w http.ResponseWriter, r *http.Request) {
+	const fn = "handlers.products.GetPopularProducts"
+
+	log := h.log.With(
+		slog.String("fn", fn),
+		slog.String("request_id", middleware.GetReqID(r.Context())),
+	)
+
+	log.Info("Get user order history", slog.String("url", r.URL.String()))
+
+	products, err := h.storage.GetPopularProducts(r.Context())
+	if err != nil {
+		log.Error("failed to get popular products", slog.Any("error", err))
+		w.WriteHeader(http.StatusInternalServerError)
+		render.JSON(w, r, map[string]string{
+			"error":   "Internal server error",
+			"message": "Failed to retrieve popular products",
+		})
+		return
+	}
+
+	log.Info(
+		"Retrieved popular products successfully",
+		slog.String("url", r.URL.String()),
+		slog.Int("count", len(products)),
+	)
+
+	render.JSON(w, r, products)
 }
 
 func (h *Handler) GetAllProducts(w http.ResponseWriter, r *http.Request) {

@@ -185,9 +185,10 @@ func (s *Storage) PlaceOrder(
 
 	if _, err := tx.Exec(
 		ctx,
-		"INSERT INTO transactions (order_id, amount) VALUES ($1, $2)",
+		"INSERT INTO transactions (order_id, amount, status) VALUES ($1, $2, $3)",
 		orderID,
 		total,
+		"completed",
 	); err != nil {
 		return 0, fmt.Errorf("%s: %w", fn, err)
 	}
@@ -197,4 +198,55 @@ func (s *Storage) PlaceOrder(
 	}
 
 	return orderID, nil
+}
+
+func (s *Storage) GetUserOrderHistory(
+	ctx context.Context,
+	email string,
+) ([]models.OrderDetail, error) {
+	const fn = "storage.postgres.order.GetUserOrderHistory"
+
+	rows, err := s.db.Query(
+		ctx,
+		`SELECT o.id, o.total_price, COALESCE(t.status, ''), oi.product_id, oi.quantity, o.created_at FROM orders AS o JOIN users AS u ON u.id = o.user_id JOIN order_items AS oi ON oi.order_id = o.id LEFT JOIN transactions AS t ON t.order_id = o.id WHERE u.email = $1 ORDER BY o.id, oi.id`,
+		email,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+	defer rows.Close()
+
+	orderItemMap := make(map[int][]models.OrderItem)
+	var orderDetails []models.OrderDetail
+	for rows.Next() {
+		var o models.OrderDetail
+		var p models.OrderItem
+		if err := rows.Scan(
+			&o.ID,
+			&o.TotalPrice,
+			&o.Status,
+			&p.ProductID,
+			&p.Quantity,
+			&o.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("%s: %w", fn, err)
+		}
+
+		_, ok := orderItemMap[o.ID]
+		if !ok {
+			orderDetails = append(orderDetails, o)
+		}
+
+		orderItemMap[o.ID] = append(orderItemMap[o.ID], p)
+	}
+
+	for i := range orderDetails {
+		orderDetails[i].Items = orderItemMap[orderDetails[i].ID]
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	return orderDetails, nil
 }

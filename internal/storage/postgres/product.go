@@ -104,3 +104,31 @@ func (s *Storage) UpdateProduct(ctx context.Context, p models.Product) error {
 
 	return nil
 }
+
+func (s *Storage) GetPopularProducts(ctx context.Context) ([]models.PopularProduct, error) {
+	const fn = "storage.postgres.product.UpdateProduct"
+
+	rows, err := s.db.Query(
+		ctx,
+		`SELECT p.id, p.name, p.price, p.stock, SUM(oi.quantity) AS total_sold FROM products AS p JOIN order_items AS oi ON oi.product_id = p.id GROUP BY p.id ORDER BY total_sold DESC`,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+	defer rows.Close()
+
+	var products []models.PopularProduct
+	for rows.Next() {
+		var p models.PopularProduct
+		if err := rows.Scan(&p.ID, &p.Name, &p.Price, &p.Stock, &p.TotalSold); err != nil {
+			return nil, fmt.Errorf("%s: %w", fn, err)
+		}
+		products = append(products, p)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", fn, err)
+	}
+
+	return products, nil
+}
