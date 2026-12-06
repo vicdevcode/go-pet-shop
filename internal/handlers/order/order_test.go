@@ -288,6 +288,99 @@ func TestAddOrderItem_Fail(t *testing.T) {
 }
 
 // =======================
+// Checkout
+// =======================
+
+func TestCheckout_Success(t *testing.T) {
+	mock := &OrdersMock{
+		PlaceOrderFunc: func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error) {
+			return 1, nil
+		},
+	}
+
+	mockBody := CheckoutBody{
+		Email:      "test@gmail.com",
+		OrderItems: []models.OrderItem{{ProductID: 2, Quantity: 3}},
+	}
+
+	bodyJSON, _ := json.Marshal(mockBody)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Post("/checkout", handler.Checkout)
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", body)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", w.Code)
+	}
+}
+
+func TestCheckout_BadRequest(t *testing.T) {
+	mock := &OrdersMock{
+		PlaceOrderFunc: func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error) {
+			return 0, nil
+		},
+	}
+
+	mockBody := CheckoutBody{
+		OrderItems: []models.OrderItem{{ProductID: 2, Quantity: 3}},
+	}
+
+	bodyJSON, _ := json.Marshal(mockBody)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Post("/checkout", handler.Checkout)
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", body)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", w.Code)
+	}
+}
+
+func TestCheckout_Fail(t *testing.T) {
+	mock := &OrdersMock{
+		PlaceOrderFunc: func(ctx context.Context, userEmail string, items []models.OrderItem) (int, error) {
+			return 0, errors.New("something bad happened >:(")
+		},
+	}
+
+	mockBody := CheckoutBody{
+		Email:      "test@gmail.com",
+		OrderItems: []models.OrderItem{{ProductID: 2, Quantity: 3}},
+	}
+
+	bodyJSON, _ := json.Marshal(mockBody)
+
+	body := bytes.NewReader(bodyJSON)
+
+	handler := New(slog.Default(), mock)
+	router := chi.NewRouter()
+	router.Post("/checkout", handler.Checkout)
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", body)
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500, got %d", w.Code)
+	}
+}
+
+// =======================
 // Get Order Items By Order ID
 // =======================
 
